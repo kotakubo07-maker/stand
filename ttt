@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<title>究極スタンドバトル</title>
+<style>
+body { margin:0; overflow:hidden; background:gold; }
+#overlay{
+ position:absolute; top:30%; width:100%;
+ text-align:center; color:white;
+}
+button{ font-size:25px; margin:10px; }
+</style>
+</head>
+<body>
+
+<canvas id="game"></canvas>
+
+<div id="overlay">
+<h1>スタンド選べ</h1>
+<button onclick="startGame(1)">ザ・ワールド</button>
+<button onclick="startGame(2)">スタープラチナ</button>
+<button onclick="startGame(3)">シルバーチャリオッツ</button>
+<button onclick="startGame(4)">キラークイーン</button>
+<button onclick="startGame(5)">キング・クリムゾン</button>
+</div>
+
+<script>
+const canvas=document.getElementById("game");
+const ctx=canvas.getContext("2d");
+canvas.width=innerWidth;
+canvas.height=innerHeight;
+
+let keys={};
+document.addEventListener("keydown",e=>keys[e.key]=true);
+document.addEventListener("keyup",e=>keys[e.key]=false);
+
+let player,enemy,standOn=false,standType=0;
+let timeStop=false,timeStopTimer=0;
+let gameStarted=false;
+let explosions=[],sha=null,shaTimer=0;
+let kcGuard=2;
+let standTextTimer=0;
+
+class Player{
+ constructor(x,color){
+  this.x=x; this.y=canvas.height-120;
+  this.vy=0; this.hp=150; this.color=color;
+  this.onGround=true; this.dir=1;
+ }
+ update(){
+  this.vy+=0.5;
+  this.y+=this.vy;
+  if(this.y>canvas.height-120){
+   this.y=canvas.height-120;
+   this.vy=0; this.onGround=true;
+  }
+ }
+ draw(gray=false){
+  ctx.fillStyle = gray ? "gray" : this.color;
+  ctx.beginPath();
+  ctx.arc(this.x,this.y-30,15,0,Math.PI*2); ctx.fill();
+  ctx.fillRect(this.x-5,this.y-20,10,40);
+ }
+}
+
+function startGame(type){
+ standType=type;
+ document.getElementById("overlay").style.display="none";
+
+ player=new Player(200,"cyan");
+ enemy=new Player(700,"red");
+ enemy.hp=2000;
+
+ standOn=false;
+ timeStop=false;
+ gameStarted=true;
+ kcGuard=2;
+}
+
+function loop(){
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+ if(!gameStarted){ requestAnimationFrame(loop); return; }
+
+ player.dir=(enemy.x>player.x)?1:-1;
+ enemy.dir=(player.x>enemy.x)?1:-1;
+
+ // 移動
+ if(keys["ArrowRight"]) player.x+=5;
+ if(keys["ArrowLeft"]) player.x-=5;
+
+ // 重なり防止
+ if(Math.abs(player.x-enemy.x)<30){
+  if(player.x<enemy.x) player.x-=2;
+  else player.x+=2;
+ }
+
+ player.x=Math.max(20,Math.min(canvas.width-20,player.x));
+
+ // ジャンプ
+ if((keys[" "]||keys["ArrowUp"]) && player.onGround){
+  player.vy=-10; player.onGround=false;
+ }
+
+ // スタンド
+ if(keys["x"]){
+  keys["x"]=false;
+  standOn=!standOn;
+  standTextTimer=60;
+ }
+
+ // 時止め
+ if(keys["q"] && standOn){
+  keys["q"]=false;
+  if(standType==1) timeStopTimer=600;
+  if(standType==2) timeStopTimer=300;
+  if(timeStopTimer>0) timeStop=true;
+ }
+
+ if(timeStop){
+  timeStopTimer--;
+  if(timeStopTimer<=0) timeStop=false;
+ }
+
+ let attacking = keys["z"] && standOn;
+
+ if(attacking && Math.abs(player.x-enemy.x)<100){
+  enemy.hp-= (standType==2?3:1);
+  explosions.push({x:enemy.x,y:enemy.y});
+ }
+
+ // 爆発描画
+ explosions.forEach((e,i)=>{
+  ctx.fillStyle="orange";
+  ctx.beginPath();
+  ctx.arc(e.x,e.y-40,20,0,Math.PI*2);
+  ctx.fill();
+  explosions.splice(i,1);
+ });
+
+ // ラッシュ文字
+ if(attacking){
+  ctx.fillStyle="pink";
+  ctx.fillText("シババババ", player.x-80, player.y-80);
+ }
+
+ // ナイフ（ザワールド）
+ if(keys["s"] && standType==1){
+  enemy.hp-=5;
+ }
+
+ // シアーハートアタック
+ if(keys["k"] && shaTimer<=0){
+  sha={x:player.x,y:player.y};
+  shaTimer=1800;
+ }
+ if(sha){
+  if(sha.x<enemy.x) sha.x+=2;
+  else sha.x-=2;
+
+  ctx.fillStyle="white";
+  ctx.fillRect(sha.x,sha.y,20,20);
+
+  if(Math.abs(sha.x-enemy.x)<20){
+    enemy.hp-=50;
+    explosions.push({x:enemy.x,y:enemy.y});
+    sha=null;
+  }
+ }
+ if(shaTimer>0) shaTimer--;
+
+ // キングクリムゾン
+ if(keys["c"] && standType==5){
+  player.x += player.dir*200;
+ }
+ // 攻撃無効
+ if(kcGuard>0 && Math.random()<0.02){
+  kcGuard--;
+ } else if(Math.random()<0.05){
+  player.hp-=1;
+ }
+
+ // 敵
+ if(!timeStop){
+  if(enemy.x>player.x) enemy.x-=2;
+  else enemy.x+=2;
+ }
+
+ player.update();
+ enemy.update();
+
+ // 背景
+ ctx.fillStyle="green";
+ ctx.fillRect(0,canvas.height-100,canvas.width,100);
+
+ // 描画（時止め中は灰色）
+ player.draw(false);
+ enemy.draw(timeStop);
+
+ // スタンド描画
+ if(standOn){
+  let color="purple";
+  if(standType==1||standType==4) color="gold";
+  if(standType==3) color="silver";
+  if(standType==5) color="red";
+
+  ctx.fillStyle=color;
+  ctx.fillRect(player.x-player.dir*40,player.y-60,20,40);
+
+  // キンクリ模様
+  if(standType==5){
+    ctx.strokeStyle="white";
+    ctx.beginPath();
+    ctx.moveTo(player.x,player.y-60);
+    ctx.lineTo(player.x+20,player.y-20);
+    ctx.stroke();
+  }
+
+  // 名前表示
+  if(standTextTimer>0){
+    let name=["","ザ・ワールド！","スタープラチナ！","チャリオッツ！","キラークイーン！","キング・クリムゾン！"];
+    ctx.fillStyle="white";
+    ctx.fillText(name[standType], player.x-60, player.y-100);
+    standTextTimer--;
+  }
+ }
+
+ // HP
+ ctx.fillStyle="red";
+ ctx.fillRect(20,20,player.hp*2,20);
+ ctx.fillRect(canvas.width-220,20,enemy.hp/5,20);
+
+ // 勝敗
+ if(player.hp<=0||enemy.hp<=0){
+  gameStarted=false;
+  document.getElementById("overlay").style.display="block";
+  document.getElementById("overlay").innerHTML=
+   "<h1>"+(enemy.hp<=0?"YOU WIN":"YOU LOSE")+"</h1><button onclick='location.reload()'>CONTINUE</button>";
+ }
+
+ requestAnimationFrame(loop);
+}
+loop();
+</script>
+
+</body>
+</html>
